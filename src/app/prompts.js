@@ -48,7 +48,7 @@ function renderPrompts(preferredTask) {
     plan = novice ? simplePlan() : searchPlan(),
     inferred = novice && simpleIsTopic(plan) ? [taskMap.get('text')].filter(Boolean) : plan.tasks,
     ids = new Set([...(novice ? [] : S.types), ...inferred.map((task) => task.id)]),
-    items = taskList.flatMap((task) => (task.prompts || []).filter((prompt) => {
+    items = plan.needsGameChoice ? [] : taskList.flatMap((task) => (task.prompts || []).filter((prompt) => {
       const bound = prompt.forTools?.find((id) => plan.tools.has(id)), inTask = ids.has(task.id);
       if (prompt.forTools && !bound && !(inTask && prompt.subjectAliases)) return false;
       if (!inTask && !(bound && !ids.size)) return false;

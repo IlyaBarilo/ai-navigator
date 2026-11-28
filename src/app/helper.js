@@ -78,12 +78,14 @@ function initMobileHelper() {
       const queryChanged = q !== oldQuery;
       signature = nextSignature; oldQuery = q; cancelTimer();
       if (!q) setStage('input');
+      else if (simplePlan().needsGameChoice) setStage('choice');
       else if (!count) setStage('refine');
       else if (hasTask) setStage(queryChanged || stage === 'refine' || stage === 'input' ? 'access' : 'results');
       else setStage('input');
     }
     const config = {
       input: { target: input, text: 'Введите текст', hint: 'Введите текст' },
+      choice: { target: $('#simple-task-hints'), text: 'Выберите, что хотите сделать', hint: 'выберите задачу' },
       refine: { target: input, text: 'Инструмент не найден. Дополните описание', hint: 'Дополните описание' },
       access: { target: $('[data-simple-access="free-online"]'), text: 'Выберите доступность', hint: 'выберите доступность' },
       results: { target: $('#simple-title-3'), text: 'Посмотрите результат', hint: 'посмотрите результат' },

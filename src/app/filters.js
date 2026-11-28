@@ -4,6 +4,11 @@ function matches(t, f) {
   if (S.quality && (f.quality.level === null || f.quality.level < S.quality)) return false;
   if (S.difficulty && f.difficulty.level > S.difficulty) return false;
   const plan = searchPlan();
+  if (plan.gameMode) {
+    const codeChat = f.category === 'text' && f.mode !== 'local' && f.tags?.includes('teaching-code');
+    const projectAgent = plan.gameMode === 'mixed' && f.tags?.includes('coding-agent');
+    if (!codeChat && !projectAgent) return false;
+  }
   if (!matchesSubjectScope(f.subjectAliases, plan, t.id, !S.types.size)) return false;
   if (!matchesPresentation(f, plan.presentation)) return false;
   if (plan.tools.size && !plan.tools.has(t.id)) return false;

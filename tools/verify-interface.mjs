@@ -141,4 +141,85 @@ await reopenPage.evaluate(()=>localStorage.removeItem('barilo.ai-catalog.simple.
 await reopenPage.goto(pathToFileURL(file).href+'#view=steps&step=2&q='+encodeURIComponent('песня')+'&access=all&rf=1');await reopenPage.evaluate(()=>dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));assert.equal(await reopenPage.locator('#simple-query').inputValue(),'песня');assert.equal(await reopenPage.locator('body').getAttribute('data-guided-step'),'2');assert.equal(await reopenPage.locator('[data-simple-access="all"]').getAttribute('aria-pressed'),'true');assert.equal(await reopenPage.locator('#simple-rf').getAttribute('aria-pressed'),'true');
 await reopenPage.goto(pathToFileURL(file).href);await assertRestored();await reopenPage.evaluate(()=>{Storage.prototype.getItem=()=>{throw Error('Storage unavailable');};});await switchMode(reopenPage,'catalog');await bareEntry();await assertRestored();await reopenContext.close();
 checks.push('Bare navigation restores the latest saved description/access on screen one; cached pages refresh the form, explicit step links retain priority and storage denial preserves the current selection');
+const expectedChats = ['alice', 'deepseek', 'gigachat', 'qwen'];
+const expectedGameTools = [...expectedChats, 'qwen-coder'];
+for (const mode of ['steps', 'simple', 'catalog']) {
+  const gameContext = await b.newContext({offline:true, viewport:{width:390,height:844}});
+  const page = await gameContext.newPage();
+  await page.goto(pathToFileURL(file).href + '#view=' + mode);
+  const expert = mode === 'catalog';
+  const input = page.locator(expert ? '#search' : '#simple-query');
+  const hints = page.locator(expert ? '#search-feedback' : '#simple-task-hints');
+  const choices = hints.locator('[data-game-query]');
+  const rows = page.locator(expert ? '#cards [data-tool]' : '#simple-results [data-simple-tool]');
+  const rowIds = () => rows.evaluateAll(elements => elements.map(e => e.dataset.tool || e.dataset.simpleTool).sort());
+  const visibleServiceLinks = page.locator('#simple-workspace a[href^="https:"]:visible');
+  for (const query of ['создать игру','сделать игру на телефоне','напиши HTML-игру','создай простую игру']) {
+    await input.fill(query);
+    assert.equal(await choices.count(), 0);
+    assert.deepEqual(await rowIds(), expectedGameTools);
+    if (mode === 'steps') {
+      assert.equal(await visibleServiceLinks.count(), 0);
+      assert.equal(await page.locator('#guided-query-found').textContent(), String(expectedGameTools.length));
+    }
+  }
+  for (const [label, task] of [['Создать в чате','Создать игру в ИИ-чате'], ['Создать с агентом','Создать игру с агентом'], ['Придумать правила','Текст'], ['Нарисовать персонажа','Изображения']]) {
+    await input.fill('  Игра?  ');
+    assert.equal(await choices.count(), 4);
+    assert.equal(await rows.count(), 0);
+    if (mode === 'steps') assert(await page.locator('#guided-next').isDisabled());
+    const suggestion = hints.getByRole('button',{name:label,exact:true});
+    const refinedQuery = await suggestion.getAttribute('data-game-query');
+    await suggestion.press('Enter');
+    assert.equal(await input.inputValue(), refinedQuery);
+    assert.equal(await choices.count(), 0);
+    assert((await hints.innerText()).includes(task));
+    assert(await rows.count() > 0);
+    if (label === 'Создать в чате') assert.deepEqual(await rowIds(), expectedChats);
+    if (label === 'Создать с агентом') assert.deepEqual(await rowIds(), ['qwen-coder']);
+    if (mode === 'steps') {
+      assert.equal(await page.locator('body').getAttribute('data-guided-step'), '1');
+      assert.equal(await visibleServiceLinks.count(), 0);
+      assert(await page.locator('#guided-next').isEnabled());
+    }
+  }
+  for (const query of ['разработать игру с агентом', 'напиши HTML-игру с агентом']) {
+    await input.fill(query);
+    assert.deepEqual(await rowIds(), ['qwen-coder']);
+  }
+  if (mode === 'steps') {
+    await page.locator('#guided-next').click();
+    assert.equal(await visibleServiceLinks.count(), 0);
+    await page.locator('[data-simple-access="all"]').click();
+    await page.locator('#guided-next').click();
+    assert(await page.locator('[data-simple-tool="qwen-coder"] a').isVisible());
+    assert(await page.locator('[data-simple-tool="kimi"] a[href="https://www.kimi.com/"]').isVisible());
+    assert.equal(await page.locator('[data-simple-tool="alice"]').count(), 0);
+    const entry = pathToFileURL(file).href + '#view=steps&q=' + encodeURIComponent('напиши HTML-игру');
+    await page.goto(entry + '&access=all&rf=0');
+    await page.locator('#guided-next').click();
+    assert.equal(await page.locator('body').getAttribute('data-guided-step'), '2');
+    assert.equal(await visibleServiceLinks.count(), 0);
+    await page.locator('#guided-next').click();
+    const results = page.locator('#simple-results');
+    assert(await results.getByRole('link',{name:'Открыть чат ChatGPT',exact:true}).isVisible());
+    assert(await results.getByRole('link',{name:'Открыть чат Kimi',exact:true}).isVisible());
+    assert(await results.getByRole('link',{name:'Открыть Qwen Coder',exact:true}).isVisible());
+    await page.goto(entry + '&step=3&access=local');
+    await page.locator('[data-simple-tool="openhands"]').waitFor();
+    assert.deepEqual(await rowIds(), ['openhands']);
+    const chatEntry = pathToFileURL(file).href + '#view=steps&q=' + encodeURIComponent('создать игру в чате');
+    await page.goto(chatEntry + '&access=local');
+    await page.locator('#guided-change-access').waitFor();
+    assert.equal(await rows.count(), 0);
+    assert(await page.locator('#guided-next').isDisabled());
+    assert.equal(await visibleServiceLinks.count(), 0);
+    await page.locator('#guided-change-access').click();
+    await page.locator('[data-simple-access="free-online"]').click();
+    await page.locator('#guided-next').click();
+    assert(await page.locator('[data-simple-tool="alice"]').getByRole('link',{name:/Открыть чат/}).isVisible());
+  }
+  await gameContext.close();
+}
+checks.push('General game queries match chats and project agents; explicit choices narrow results and respect access and region settings');
 assert.deepEqual(errors,[]);assert(requests.every(u=>u.startsWith('file:')));const report={status:'passed',checks,tools:d.tools.length,capabilities:d.tools.reduce((n,t)=>n+t.functions.length,0),pageErrors:errors,networkRequests:requests.filter(u=>!u.startsWith('file:')).length,htmlSha256:sha(await fs.readFile(file)),visualReview:'pending'};await fs.writeFile(path.join(qa,'selected-appearance-report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({checks:checks.length,status:'passed',networkRequests:report.networkRequests}));}finally{await b.close();}

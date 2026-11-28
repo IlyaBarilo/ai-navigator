@@ -107,25 +107,29 @@ function renderSimpleHints() {
           : []
       : [],
     box = $('#simple-task-hints');
+  if (plan.needsGameChoice) {
+    box.hidden = false;
+    box.innerHTML = '<span class="simple-hints-label">Что хотите сделать?</span>' + gameChoiceButtons();
+    return;
+  }
   box.hidden = !tasks.length;
   box.innerHTML = tasks.length
     ? '<span class="simple-hints-label">Типовые задачи:</span>' +
       tasks
         .map(
           (t) =>
-            `<span class="simple-task-hint" data-simple-task="${esc(t.id)}" data-group="${esc(t.group || 'general')}">${icon(t.icon || t.id)}${esc(t.name)}</span>`,
+            `<span class="simple-task-hint" data-simple-task="${esc(t.id)}" data-group="${esc(t.group || 'general')}">${icon(t.icon || t.id)}${esc(plan.gameChoice?.hint || t.name)}</span>`,
         )
         .join('')
     : '';
 }
 function renderSimpleResults() {
   const rows = simpleVisible(),
-    hasQuery = Boolean(P.q.trim());
+    hasQuery = Boolean(P.q.trim()), plan = simplePlan();
   $('#simple-total-tools').textContent = D.tools.length;
-  $('#simple-matching-tools').hidden = !hasQuery;
+  $('#simple-matching-tools').hidden = !hasQuery || plan.needsGameChoice;
   $('#simple-matching-number').textContent = hasQuery ? rows.length : '';
-  const plan = simplePlan(),
-    meaningful =
+  const meaningful =
       P.q.trim() &&
       (plan.tasks.length || plan.tools.size || plan.terms.length || plan.filters.length);
   $('#simple-empty p').textContent = plan.presentation.active
@@ -133,9 +137,9 @@ function renderSimpleResults() {
     : 'По этой задаче с выбранным доступом ничего не нашлось. Уточните запрос или измените доступность.';
   $('#simple-live-results').hidden = !meaningful && activeWorkspace !== 'steps';
   if (!meaningful) {
+    $('#simple-results').replaceChildren();
     if (activeWorkspace === 'steps') {
       $('#simple-matching-number').textContent = hasQuery ? '0' : '';
-      $('#simple-results').replaceChildren();
       $('#simple-empty').hidden = false;
       $('#simple-results-note').textContent = simpleAccessLabel() + ' · Найдено: 0';
     }
@@ -156,7 +160,8 @@ function renderSimpleResults() {
         restricted = matched.some(isRestricted),
         local = f.mode === 'local';
       const prices = [...new Set(matched.map((x) => priceGroup(x)))];
-      return `<li class="simple-tool-row" data-simple-tool="${esc(tool.id)}"><div class="simple-tool-info"><h2>${esc(tool.name)}</h2><p class="simple-tool-description">${esc(f.description)}</p>${deliverySummary(matched, plan)}<div class="simple-tool-ratings"><span class="simple-quality"><span class="simple-rating-label">Качество</span> ${stars(f.quality.level, f.quality.level !== null)}</span><span class="simple-difficulty" aria-label="Сложность ${f.difficulty.level} из 5"><span class="simple-rating-label">Сложность</span> <span class="difficulty-symbols" aria-hidden="true">${Array.from({ length: 5 }, (_, i) => icon('diamond', i < f.difficulty.level ? 'filled' : 'empty')).join('')}</span><b>${f.difficulty.level}/5</b></span></div><div class="simple-tool-tags">${prices.map((g) => `<span class="access-tag ${g}">${esc(g === 'online-free' ? freeAccessLabel(tool) : g === 'local' ? 'Локально' : 'Платно')}</span>`).join('')}${unknown ? '<span class="access-tag availability-unknown">Доступ уточнить</span>' : ''}${restricted ? '<span class="access-tag rf-limited">Есть ограничения работы в РФ</span>' : ''}</div>${local ? `<p class="simple-hardware">${esc(f.hardware?.label || 'Рекомендуется мощная игровая видеокарта')}</p>` : ''}</div><div class="simple-tool-actions"><a class="primary-button" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" aria-label="${local ? 'Как установить' : 'Открыть'} ${esc(tool.name)}">${local ? 'Как установить' : 'Открыть'} ↗</a><button type="button" class="simple-text-button" data-simple-details="${esc(tool.id)}" data-simple-function="${esc(f.id)}" aria-label="Возможности и условия: ${esc(tool.name)}">Подробнее</button></div></li>`;
+      const openLabel = local ? 'Как установить' : plan.gameMode && f.category === 'text' ? 'Открыть чат' : 'Открыть';
+      return `<li class="simple-tool-row" data-simple-tool="${esc(tool.id)}"><div class="simple-tool-info"><h2>${esc(tool.name)}</h2><p class="simple-tool-description">${esc(f.description)}</p>${deliverySummary(matched, plan)}<div class="simple-tool-ratings"><span class="simple-quality"><span class="simple-rating-label">Качество</span> ${stars(f.quality.level, f.quality.level !== null)}</span><span class="simple-difficulty" aria-label="Сложность ${f.difficulty.level} из 5"><span class="simple-rating-label">Сложность</span> <span class="difficulty-symbols" aria-hidden="true">${Array.from({ length: 5 }, (_, i) => icon('diamond', i < f.difficulty.level ? 'filled' : 'empty')).join('')}</span><b>${f.difficulty.level}/5</b></span></div><div class="simple-tool-tags">${prices.map((g) => `<span class="access-tag ${g}">${esc(g === 'online-free' ? freeAccessLabel(tool) : g === 'local' ? 'Локально' : 'Платно')}</span>`).join('')}${unknown ? '<span class="access-tag availability-unknown">Доступ уточнить</span>' : ''}${restricted ? '<span class="access-tag rf-limited">Есть ограничения работы в РФ</span>' : ''}</div>${local ? `<p class="simple-hardware">${esc(f.hardware?.label || 'Рекомендуется мощная игровая видеокарта')}</p>` : ''}</div><div class="simple-tool-actions"><a class="primary-button" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" aria-label="${openLabel} ${esc(tool.name)}">${openLabel} ↗</a><button type="button" class="simple-text-button" data-simple-details="${esc(tool.id)}" data-simple-function="${esc(f.id)}" aria-label="Возможности и условия: ${esc(tool.name)}">Подробнее</button></div></li>`;
     })
     .join('');
   renderGuided();
@@ -214,6 +219,7 @@ function initSimpleExamples() {
   });
 }
 function initSimple() {
+  initGameChoices($('#simple-task-hints'), $('#simple-query'));
   restoreSimplePreferences();
   readSimpleHash();
   $('#simple-query').addEventListener('input', (e) => {

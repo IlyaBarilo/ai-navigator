@@ -101,6 +101,32 @@ function matchesSubjectScope(aliases, plan, toolId, allowEmpty = false) {
     return words.length && words.every((word) => plan.words.includes(word));
   });
 }
+function phraseWords(value) {
+  return (normalize(value).match(/[\p{L}\p{N}]+/gu) || []).join(' ');
+}
+const gameModifiers = new Set(searchOptions.game?.modifiers || []);
+const generalGame = searchOptions.game?.general;
+const gameChoices = (searchOptions.game?.choices || [])
+  .filter((choice) => taskMap.has(choice.task));
+const gamePhrases = [...gameChoices, ...(taskMap.has(generalGame?.task) ? [generalGame] : [])]
+  .flatMap((choice) => choice.aliases.map((alias) => {
+    const phrase = phraseWords(alias);
+    return { choice, phrase: ' ' + phrase + ' ', wordCount: phrase.split(' ').length };
+  }))
+  .sort((a, b) => b.wordCount - a.wordCount);
+function gameChoiceButtons() {
+  return '<div class="search-task-actions" role="group" aria-label="Что хотите сделать?">' +
+    gameChoices.map((c) => `<button type="button" class="search-task-action" data-game-query="${esc(c.query)}">${esc(c.label)}</button>`).join('') + '</div>';
+}
+function initGameChoices(container, input) {
+  container.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-game-query]');
+    if (!button) return;
+    input.value = button.dataset.gameQuery;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    if (event.detail === 0) input.focus();
+  });
+}
 function searchPlan() {
   if (cachedQuery === S.q) return cachedSearchPlan;
   const words = [...new Set(searchWords(S.q))],
@@ -130,11 +156,23 @@ function searchPlan() {
       if (terms.length && terms.every((w) => taskWords.includes(w)))
         candidates.push({ task, terms });
     }
-  const selected = mostSpecific(candidates),
-    tasks = [...new Map(selected.map((x) => [x.task.id, x.task])).values()],
-    presentation = presentationRequest(S.q, tasks);
+  const rawPhrase = phraseWords(S.q);
+  const needsGameChoice = gameChoices.length > 0 && rawPhrase === searchOptions.game.word;
+  const phrase = ' ' + rawPhrase.split(' ').filter((word) => !gameModifiers.has(word)).join(' ') + ' ';
+  const gameMatch = gamePhrases.find((entry) => phrase.includes(entry.phrase));
+  const gameChoice = gameMatch?.choice;
+  const selected = mostSpecific(candidates);
+  let tasks = [...new Map(selected.map((x) => [x.task.id, x.task])).values()];
+  if (needsGameChoice) tasks = [];
+  if (gameChoice) tasks = [taskMap.get(gameChoice.task)];
+  const presentation = presentationRequest(S.q, tasks);
   if (presentation.active && !tasks.length && taskMap.has('slides')) tasks.push(taskMap.get('slides'));
-  const consumed = new Set([...reserved, ...selected.flatMap((x) => x.terms), ...presentation.words]),
+  const gameMode = gameChoice?.task === 'vibe-simple'
+    ? (gameChoice === generalGame ? 'mixed' : 'chat')
+    : null;
+  const consumed = new Set([...reserved, ...selected.flatMap((x) => x.terms), ...presentation.words,
+    ...searchWords(gameMatch?.phrase || ''),
+    ...(gameMode || gameChoice?.task === 'vibe-project' ? ['html'] : [])]),
     remaining = words.filter((w) => !consumed.has(w));
   const terms = tasks.length
     ? remaining.filter(
@@ -148,7 +186,10 @@ function searchPlan() {
     query: S.q,
     words,
     tasks,
-    terms,
+    terms: needsGameChoice ? [] : terms,
+    needsGameChoice,
+    gameChoice,
+    gameMode,
     context: remaining.filter((w) => !terms.includes(w)),
     tools: new Set(brands.map((x) => x.tool.id)),
     filters,
@@ -175,15 +216,18 @@ function renderSearchFeedback() {
     : plan.tasks.length
       ? 'Подбор по задаче: ' + plan.tasks.map((t) => t.name).join(' + ') + '.'
       : 'Поиск по названиям и описаниям инструментов.';
+  if (plan.needsGameChoice) text = 'Что хотите сделать?';
+  if (plan.gameChoice?.hint) text = plan.gameChoice.hint + '.';
+  if (plan.gameMode === 'chat') text += ' Скопируйте код из чата и запустите его в редакторе на телефоне.';
   if (plan.filters.length)
     text += ' Условия из поиска: ' + plan.filters.map((f) => f.name).join(', ') + '.';
-  if (plan.context.length)
+  if (plan.context.length && !plan.gameChoice && !plan.needsGameChoice)
     text += ' Предмет, класс и тему можно уточнить в задании для выбранного сервиса.';
   if (plan.checks.length) text += ' ' + plan.checks.map((c) => c.message).join(' ');
   if (plan.presentation.active) text += ' Требуемый результат: ' + presentationRequestLabel(plan.presentation) + '. Неподтверждённые форматы не включены.';
-  $('#search-controls').hidden = !plan.tasks.some((t) => t.prompts?.length);
+  $('#search-controls').hidden = !plan.needsGameChoice && !plan.tasks.some((t) => t.prompts?.length);
   box.querySelector('p').textContent = text;
-  box.querySelector('.search-task-actions').innerHTML = plan.tasks
+  box.querySelector('.search-task-actions').innerHTML = plan.needsGameChoice ? gameChoiceButtons() : plan.tasks
     .filter((t) => t.prompts?.length)
     .map(
       (t) =>

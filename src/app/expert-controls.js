@@ -120,6 +120,7 @@ function initControls() {
     update();
     $(`#difficulty-filter [data-difficulty="${n}"]`).focus();
   });
+  initGameChoices($('#search-feedback'), $('#search'));
   $('#search').addEventListener('input', () => {
     S.q = $('#search').value.slice(0, 200);
     update();

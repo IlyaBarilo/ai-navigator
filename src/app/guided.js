@@ -34,12 +34,15 @@ function renderGuided() {
     delete document.body.dataset.guidedStep;
     return;
   }
-  if (!P.q.trim()) guidedStep = 1;
+  const choosingGame = simplePlan().needsGameChoice;
+  if (!P.q.trim() || choosingGame) guidedStep = 1;
   document.body.dataset.guidedStep = String(guidedStep);
   root.setAttribute('aria-label', 'Подбор инструментов по шагам');
   const count = guidedQueryCount(), canContinue = Boolean(P.q.trim()) && count > 0,
     canChangeAccess = guidedStep === 1 && count === 0 && guidedQueryCount(true) > 0;
   $('#guided-query-found').textContent = count;
+  controls.querySelector('.guided-query-summary').hidden = choosingGame;
+  $('#guided-count-explainer').hidden = choosingGame;
   $('#guided-query-total').textContent = D.tools.length;
   $('#guided-count-explainer').textContent = 'С учётом выбранного доступа и региона.';
   $('#guided-status').textContent = 'По шагам · Шаг ' + guidedStep + ' из 3';
@@ -59,7 +62,7 @@ function renderGuided() {
   $('#guided-next').hidden = guidedStep === 3;
   $('#guided-next').disabled = !canContinue;
   $('#guided-next').textContent = guidedStep === 1 ? 'Далее' : 'Показать результаты →';
-  $('#guided-input-hint').hidden = guidedStep === 3 || canContinue;
+  $('#guided-input-hint').hidden = guidedStep === 3 || canContinue || choosingGame;
   $('#guided-input-hint').textContent = guidedStep === 2
     ? 'С такими условиями нейросети не найдены. Измените доступ или вернитесь к описанию.'
     : canChangeAccess
