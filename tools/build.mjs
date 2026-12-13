@@ -53,6 +53,12 @@ for(const task of data.tasks||[]){
  if(task.group&&!taskGroupIDs.has(task.group))throw Error('Invalid task group '+task.id);
  for(const c of [...(task.rule?.anyCategories||[]),...(task.rule?.allCategories||[])])if(!data.categories.some(x=>x.id===c))throw Error('Invalid task category '+task.id);
  if(!Array.isArray(task.prompts)||!task.prompts.length)throw Error('Missing examples '+task.id);
+ for (const p of task.prompts) {
+   if (p.topicTemplate !== undefined &&
+       (typeof p.topicTemplate !== 'string' || !p.topicTemplate.includes('{topic}') ||
+        (p.topicNote !== undefined && typeof p.topicNote !== 'string')))
+     throw Error('Invalid topic template '+task.id+'/'+p.id);
+ }
  if(task.searchAliases&&(!Array.isArray(task.searchAliases)||task.searchAliases.some(x=>typeof x!=='string')))throw Error('Invalid search aliases '+task.id);
   const examples=new Set();for(const p of task.prompts){if(!/^[a-z0-9-]+$/.test(p.id)||examples.has(p.id)||typeof p.text!=='string'||!p.text.trim())throw Error('Invalid prompt '+task.id);examples.add(p.id);if(p.forTools!==undefined&&(!Array.isArray(p.forTools)||!p.forTools.length||p.forTools.some(id=>!data.tools.some(t=>t.id===id))))throw Error('Invalid prompt forTools '+task.id);if(p.subjectAliases!==undefined&&(!Array.isArray(p.subjectAliases)||!p.subjectAliases.length||p.subjectAliases.some(s=>typeof s!=='string'||!s.trim())))throw Error('Invalid prompt subjectAliases '+task.id);if(!/^P[0-9]{3,}$/.test(p.code)||promptCodes.has(p.code)||!Number.isSafeInteger(p.revision)||p.revision<1)throw Error('Invalid or duplicate prompt code/revision '+task.id+'/'+p.id);promptCodes.add(p.code);}
 }
@@ -69,6 +75,8 @@ if(data.search){
    value.every((word) => typeof word === 'string' && word.trim());
  const subjects = data.search.subjectPhrases ?? {};
  if (typeof subjects !== 'object' || Array.isArray(subjects) ||
+     (data.search.promptSubjects !== undefined && (!Array.isArray(data.search.promptSubjects) ||
+       data.search.promptSubjects.some((list) => !wordList(list) || !list.length))) ||
      Object.entries(subjects).some(([id, list]) => !taskIDs.has(id) || !wordList(list)) ||
      [data.search.topicMarkers, data.search.topicFillers, data.search.lessonSubjects,
        data.search.presentation?.sourceTasks, data.search.presentation?.sourceJoiners]

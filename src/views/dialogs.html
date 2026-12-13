@@ -5,6 +5,47 @@
       ><svg class="icon" aria-hidden="true"><use href="#icon-close" /></svg></button></div
   ><div class="dialog-body" id="details-content"></div
 ></dialog>
+<dialog id="prompt-topic-dialog" aria-labelledby="prompt-topic-title">
+  <div class="dialog-heading">
+    <h2 id="prompt-topic-title">Подставить мою тему</h2>
+    <button type="button" class="icon-button dialog-close" aria-label="Закрыть">
+      <svg class="icon" aria-hidden="true"><use href="#icon-close" /></svg>
+    </button>
+  </div>
+  <div class="dialog-body">
+    <form id="prompt-topic-form" autocomplete="off">
+      <p class="topic-hint" id="topic-hint">Проверьте тему. Предмет и класс можно пропустить. Не вводите персональные данные.</p>
+      <details id="topic-original" hidden>
+        <summary>Исходный пример</summary>
+        <div id="topic-original-text"></div>
+      </details>
+      <label>Тема
+        <input id="topic-name" type="text" required autofocus aria-describedby="topic-hint" placeholder="Например, закон Архимеда" />
+      </label>
+      <div class="topic-details">
+        <label>Предмет
+          <input id="topic-subject" type="text" list="topic-subjects" />
+        </label>
+        <datalist id="topic-subjects"></datalist>
+        <label>Класс
+          <select id="topic-grade"><option value="">Не указан</option></select>
+        </label>
+      </div>
+      <label id="topic-source-label" hidden>Исходный учебный текст
+        <textarea id="topic-source" rows="4" placeholder="Вставьте обезличенный фрагмент"></textarea>
+      </label>
+      <section aria-labelledby="topic-preview-title">
+        <h3 id="topic-preview-title">Предпросмотр запроса</h3>
+        <div id="topic-preview"></div>
+      </section>
+      <p class="topic-hint" id="topic-change">Новый текст заменит текущий запрос. Подстановку можно отменить.</p>
+      <div class="topic-actions">
+        <button type="button" class="secondary-button" id="topic-cancel">Отмена</button>
+        <button type="button" class="primary-button" id="topic-apply" aria-describedby="topic-change" disabled>Применить</button>
+      </div>
+    </form>
+  </div>
+</dialog>
 <dialog id="help-dialog" aria-labelledby="help-title"
   ><div class="dialog-heading"
     ><div

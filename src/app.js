@@ -11,6 +11,7 @@
   // @include app/expert-controls.js
   // @include app/filters.js
   // @include app/prompts.js
+  // @include app/prompt-topic.js
   // @include app/results.js
   // @include app/dialogs.js
   // @include app/simple.js

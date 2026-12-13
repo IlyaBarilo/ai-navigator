@@ -8,13 +8,17 @@ function initControls() {
   });
   $('#prompt-list').addEventListener('input', (e) => {
     if (e.target.matches('textarea[data-prompt-key]')) {
-      promptDrafts.set(e.target.dataset.promptKey, e.target.value);
+      const draft = promptDrafts.get(e.target.dataset.promptKey);
+      draft.versions[draft.index].text = e.target.value;
+      clearPromptCopy(e.target.closest('[data-prompt-item]'));
       fitPromptArea(e.target);
     }
   });
   $('#prompt-list').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-copy-prompt]');
     if (b) await copyPrompt(b);
+    const topic = e.target.closest('[data-prompt-topic], [data-topic-undo], [data-topic-redo]');
+    if (topic) handlePromptTopic(topic);
   });
   $('#task-legend').innerHTML = taskGroups
     .map(

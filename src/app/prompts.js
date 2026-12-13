@@ -68,8 +68,28 @@ function renderPrompts(preferredTask) {
   if (signature !== promptSelection) {
     promptSelection = signature;
     $('#prompt-list').innerHTML = items.map(({task: t, prompt: p, key}) =>
-      `<article class="prompt-item" data-task-prompt="${esc(t.id)}" data-prompt-item="${esc(key)}" data-prompt-number="${esc(promptNumber(t, p))}" data-prompt-task-name="${esc(t.name)}" aria-label="${esc(t.name)}" hidden><div class="prompt-entry">${p.title && p.title !== 'Готовый пример' ? `<p class="prompt-example-title">${esc(p.title)}</p>` : ''}<p class="prompt-note">${esc(p.note || '')}</p><div class="prompt-text-actions"><label for="prompt-text-${esc(key)}">Запрос</label><button type="button" class="copy-prompt" data-copy-prompt="${esc(key)}" aria-label="Скопировать запрос для задачи ${esc(t.name)}">Скопировать</button></div><textarea id="prompt-text-${esc(key)}" data-prompt-key="${esc(key)}" aria-label="Пример для задачи ${esc(t.name)}" rows="1" spellcheck="false">${esc(promptDrafts.get(key) ?? p.text)}</textarea><span class="copy-status" role="status" aria-live="polite"></span></div></article>`
+      `<article class="prompt-item" data-task-prompt="${esc(t.id)}" data-prompt-item="${esc(key)}" data-prompt-number="${esc(promptNumber(t, p))}" data-prompt-task-name="${esc(t.name)}" aria-label="${esc(t.name)}" hidden>
+        <div class="prompt-entry">
+          ${p.title && p.title !== 'Готовый пример' ? `<p class="prompt-example-title">${esc(p.title)}</p>` : ''}
+          <p class="prompt-note"></p>
+          <div class="prompt-text-actions">
+            <label for="prompt-text-${esc(key)}">Запрос</label>
+            ${p.topicTemplate ? `<button type="button" class="prompt-topic-button" data-prompt-topic aria-haspopup="dialog">Подставить мою тему</button>
+            <button type="button" class="prompt-topic-button" data-topic-undo hidden>Отменить подстановку</button>
+            <button type="button" class="prompt-topic-button" data-topic-redo hidden>Повторить подстановку</button>` : ''}
+            <button type="button" class="copy-prompt" data-copy-prompt="${esc(key)}" aria-label="Скопировать запрос для задачи ${esc(t.name)}">Скопировать</button>
+          </div>
+          <textarea id="prompt-text-${esc(key)}" data-prompt-key="${esc(key)}" aria-label="Пример для задачи ${esc(t.name)}" rows="1" spellcheck="false" autocomplete="off"></textarea>
+          <span class="copy-status" role="status" aria-live="polite"></span>
+        </div>
+      </article>`
     ).join('');
+    for (const [i, card] of [...$('#prompt-list').children].entries()) {
+      const { key, prompt } = items[i];
+      if (!promptDrafts.has(key))
+        promptDrafts.set(key, { prompt, versions: [{ text: prompt.text }], index: 0 });
+      showPromptDraft(card);
+    }
   }
   const preferred = typeof preferredTask === 'string' ? items.findIndex((item) => item.task.id === preferredTask) : -1,
     retained = items.findIndex((item) => item.key === activePromptKey);
@@ -79,14 +99,15 @@ function renderPrompts(preferredTask) {
 async function copyPrompt(button) {
   const entry = button.closest('.prompt-entry'),
     area = entry.querySelector('textarea'),
-    status = entry.querySelector('.copy-status');
+    status = entry.querySelector('.copy-status'), text = area.value;
   let copied = false;
   try {
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(area.value);
+      await navigator.clipboard.writeText(text);
       copied = true;
     }
   } catch (_) {}
+  if (!area.isConnected || area.value !== text) return;
   if (!copied) {
     fitPromptArea(area);
     area.focus();

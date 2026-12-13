@@ -109,6 +109,10 @@ function readCatalog() {
           )
             throw Error('Проверьте id и text примера для ' + task.name);
           keys.add(example.id);
+          if (example.topicTemplate !== undefined &&
+              (typeof example.topicTemplate !== 'string' || !example.topicTemplate.includes('{topic}') ||
+               (example.topicNote !== undefined && typeof example.topicNote !== 'string')))
+            throw Error('Проверьте шаблон подстановки темы для ' + task.name);
           // Older readable catalogs may not yet carry prompt references.
           if (example.code !== undefined || example.revision !== undefined) {
             if (!/^P[0-9]{3,}$/.test(example.code) || promptCodes.has(example.code) ||
@@ -130,6 +134,8 @@ function readCatalog() {
         value.every((word) => typeof word === 'string' && word.trim());
       const subjects = D.search.subjectPhrases ?? {};
       if (typeof subjects !== 'object' || Array.isArray(subjects) ||
+          (D.search.promptSubjects !== undefined && (!Array.isArray(D.search.promptSubjects) ||
+            D.search.promptSubjects.some((list) => !wordList(list) || !list.length))) ||
           Object.values(subjects).some((list) => !wordList(list)) ||
           [D.search.topicMarkers, D.search.topicFillers, D.search.lessonSubjects,
             D.search.presentation?.sourceTasks, D.search.presentation?.sourceJoiners]

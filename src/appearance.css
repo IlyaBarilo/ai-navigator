@@ -163,6 +163,7 @@ html[data-appearance='contrast-grid']
     #simple-query,
     .first-fields input,
     .first-fields select,
+    #prompt-topic-form :is(input, select, textarea),
     #first-prompt,
     .prompt-entry textarea,
     .sort-label select
@@ -193,6 +194,7 @@ html[data-appearance='contrast-grid']
     .first-task-choices button,
     .simple-example-button,
     .search-task-action,
+    .prompt-topic-button,
     .copy-prompt,
     .prompt-nav-button,
     .icon-button
@@ -551,6 +553,7 @@ html[data-appearance='contrast-grid']
     .details-button,
     .simple-text-button,
     .simple-tool-actions .simple-text-button,
+    .prompt-topic-button,
     .copy-prompt,
     .prompt-nav-button,
     .search-task-action,
