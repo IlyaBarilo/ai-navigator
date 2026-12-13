@@ -157,6 +157,11 @@ body[data-workspace='simple'] #help-open {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+#simple-query-notice {
+  margin: 12px 0;
+  padding-inline-start: 10px;
+  border-inline-start: 3px solid var(--teal);
+}
 .simple-results {
   padding: 0;
   margin: 0;

@@ -204,6 +204,8 @@ function update(save = true) {
     $('#empty-message').textContent = 'С выбранными условиями подходящих функций нет. Измените формат или доступ. Неподтверждённый экспорт не считается совпадением; код и печать отмечаются отдельно.';
   }
   $('#active-summary').textContent = parts.join(' · ');
+  const accessHint = namedAccessHint(searchPlan(), S.groups.size);
+  if (!visible.length && accessHint) $('#empty-message').textContent = accessHint;
   renderPrompts();
   layoutTaskPicker();
   if (save) {

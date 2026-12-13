@@ -148,7 +148,10 @@ function initControls() {
   $('#empty-reset').addEventListener('click', reset);
   $('#cards').addEventListener('click', (e) => {
     const b = e.target.closest('[data-details]');
-    if (b) openDetails(b.dataset.details, b, b.dataset.focusFunction);
+    if (!b) return;
+    const named = searchPlan().namedFunctions.get(b.dataset.details);
+    const target = named?.size === 1 ? [...named][0].id : undefined;
+    openDetails(b.dataset.details, b, b.dataset.focusFunction || target);
   });
   $('#help-open').addEventListener('click', (e) => openDialog($('#help-dialog'), e.currentTarget));
   for (const d of document.querySelectorAll('dialog')) {

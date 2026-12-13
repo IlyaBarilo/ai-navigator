@@ -26,6 +26,9 @@ function readCatalog() {
         if (f.displayLabel !== undefined &&
             (typeof f.displayLabel !== 'string' || !f.displayLabel.trim()))
           throw Error('У ' + t.name + ' displayLabel должен быть непустой подписью.');
+        if (f.searchAliases !== undefined && (!Array.isArray(f.searchAliases) ||
+            f.searchAliases.some((s) => typeof s !== 'string' || !s.trim())))
+          throw Error('У ' + t.name + ' проверьте названия для поиска по возможности.');
         if (f.subjectAliases !== undefined && (!Array.isArray(f.subjectAliases) || !f.subjectAliases.length ||
             f.subjectAliases.some((s) => typeof s !== 'string' || !s.trim())))
           throw Error('У ' + t.name + ' subjectAliases должен содержать предметные формулировки.');
@@ -123,6 +126,15 @@ function readCatalog() {
       }
     }
     if (D.search) {
+      const wordList = (value) => Array.isArray(value) &&
+        value.every((word) => typeof word === 'string' && word.trim());
+      const subjects = D.search.subjectPhrases ?? {};
+      if (typeof subjects !== 'object' || Array.isArray(subjects) ||
+          Object.values(subjects).some((list) => !wordList(list)) ||
+          [D.search.topicMarkers, D.search.topicFillers, D.search.lessonSubjects,
+            D.search.presentation?.sourceTasks, D.search.presentation?.sourceJoiners]
+            .some((list) => list !== undefined && !wordList(list)))
+        throw Error('Проверьте словари предметов, тем и исходных материалов в search.');
       if (D.search.presentation) {
         const p = D.search.presentation;
         if (!Array.isArray(p.formats) || new Set(p.formats.map((x) => x.id)).size !== p.formats.length ||

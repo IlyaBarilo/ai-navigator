@@ -25,6 +25,12 @@ function readGuidedStep() {
 function renderGuided() {
   const guided = activeWorkspace === 'steps', root = $('#simple-workspace'),
     learning = $('#simple-learning'), results = $('#simple-live-results'), controls = $('#guided-controls');
+  const choosingGame = guided && simplePlan().needsGameChoice;
+  if (guided && (!P.q.trim() || choosingGame)) guidedStep = 1;
+  const notice = $('#simple-query-notice');
+  const anchor = !guided || guidedStep === 1 ? $('#simple-task-hints') :
+    guidedStep === 2 ? $('#simple-access-choices').parentElement : $('#simple-prompt-slot');
+  if (notice.previousElementSibling !== anchor) anchor.after(notice);
   if (!guided) {
     placeGuidedHelp();
     root.setAttribute('aria-label', 'Простой подбор инструментов');
@@ -34,8 +40,6 @@ function renderGuided() {
     delete document.body.dataset.guidedStep;
     return;
   }
-  const choosingGame = simplePlan().needsGameChoice;
-  if (!P.q.trim() || choosingGame) guidedStep = 1;
   document.body.dataset.guidedStep = String(guidedStep);
   root.setAttribute('aria-label', 'Подбор инструментов по шагам');
   const count = guidedQueryCount(), canContinue = Boolean(P.q.trim()) && count > 0,
@@ -70,7 +74,10 @@ function renderGuided() {
     : P.q.trim()
       ? 'Нейросети не найдены. Дополните описание или выберите другой пример.'
       : 'Напишите задачу или выберите пример, чтобы перейти дальше.';
-  if (count === 0 && simplePlan().presentation.active) {
+  const accessHint = count === 0 && namedAccessHint(simplePlan(), P.access.length);
+  if (accessHint) {
+    $('#guided-input-hint').textContent = accessHint;
+  } else if (count === 0 && simplePlan().presentation.active) {
     $('#guided-input-hint').textContent = 'Не найден подтверждённый результат: ' + presentationRequestLabel(simplePlan().presentation) + '. Измените формат или условия доступа.';
   }
   placeGuidedHelp();

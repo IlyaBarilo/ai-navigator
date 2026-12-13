@@ -25,6 +25,10 @@ if(new Set(data.tools.map(x=>x.id)).size!==data.tools.length)throw Error('Duplic
 for(const t of data.tools)if(t.entityType&&!['service','application','agent'].includes(t.entityType))throw Error('Tool cards must describe services, applications or agents, not downloadable models: '+t.id);
 for(const t of data.tools)if(t.entityType==='service'&&t.functions.some(f=>f.mode==='local'))throw Error('Put local software in an application card, not model weights under an online service: '+t.id);
 if(new Set(functions.map(x=>x.id)).size!==functions.length)throw Error('Duplicate capability');
+for (const f of functions) {
+ if (f.searchAliases !== undefined && (!Array.isArray(f.searchAliases) ||
+     f.searchAliases.some((s) => typeof s !== 'string' || !s.trim()))) throw Error('Invalid function searchAliases '+f.id);
+}
 for(const f of functions)if(!f.quality||!(f.quality.level===null||(Number.isInteger(f.quality.level)&&f.quality.level>=1&&f.quality.level<=5))||!f.difficulty||!Number.isInteger(f.difficulty.level)||f.difficulty.level<1||f.difficulty.level>5)throw Error('Invalid quality or difficulty '+f.id);
 for(const f of functions)if(f.subjectAliases!==undefined&&(!Array.isArray(f.subjectAliases)||!f.subjectAliases.length||f.subjectAliases.some(s=>typeof s!=='string'||!s.trim())))throw Error('Invalid subjectAliases '+f.id);
 for(const f of functions){if(!data.categories.some(x=>x.id===f.category)||!['free','limited','paid','local'].includes(f.mode)||!data.regions[f.region])throw Error('Invalid category, group or region '+f.id);for(const k of f.sources)if(!data.sources[k])throw Error('Missing source '+k);}
@@ -61,6 +65,16 @@ if(data.queryExamples){
  }
 }
 if(data.search){
+ const wordList = (value) => Array.isArray(value) &&
+   value.every((word) => typeof word === 'string' && word.trim());
+ const subjects = data.search.subjectPhrases ?? {};
+ if (typeof subjects !== 'object' || Array.isArray(subjects) ||
+     Object.entries(subjects).some(([id, list]) => !taskIDs.has(id) || !wordList(list)) ||
+     [data.search.topicMarkers, data.search.topicFillers, data.search.lessonSubjects,
+       data.search.presentation?.sourceTasks, data.search.presentation?.sourceJoiners]
+       .some((list) => list !== undefined && !wordList(list)) ||
+     data.search.presentation?.sourceTasks?.some((id) => !taskIDs.has(id)))
+   throw Error('Invalid subject, topic or source material dictionary');
  if(!Array.isArray(data.search.synonymGroups)||!Array.isArray(data.search.stopWords)||data.search.stopWords.some(x=>typeof x!=='string'))throw Error('Invalid search dictionary');
  for(const g of data.search.synonymGroups)if(typeof g.canonical!=='string'||!g.canonical.trim()||!Array.isArray(g.words)||!Array.isArray(g.prefixes)||[...g.words,...g.prefixes].some(x=>typeof x!=='string'||!x.trim()))throw Error('Invalid synonym group');
 }

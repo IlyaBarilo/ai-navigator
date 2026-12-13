@@ -107,6 +107,10 @@ function renderSimpleHints() {
           : []
       : [],
     box = $('#simple-task-hints');
+  const notice = $('#simple-query-notice');
+  const message = plan.checks.map((check) => check.notice || check.message).join(' ');
+  notice.hidden = !message;
+  if (notice.textContent !== message) notice.textContent = message;
   if (plan.needsGameChoice) {
     box.hidden = false;
     box.innerHTML = '<span class="simple-hints-label">Что хотите сделать?</span>' + gameChoiceButtons();
@@ -132,9 +136,10 @@ function renderSimpleResults() {
   const meaningful =
       P.q.trim() &&
       (plan.tasks.length || plan.tools.size || plan.terms.length || plan.filters.length);
-  $('#simple-empty p').textContent = plan.presentation.active
+  const accessHint = namedAccessHint(plan, P.access.length);
+  $('#simple-empty p').textContent = accessHint || (plan.presentation.active
     ? 'С выбранными условиями не найден подтверждённый результат: ' + presentationRequestLabel(plan.presentation) + '. Измените формат или доступ. Неподтверждённый экспорт не считается совпадением.'
-    : 'По этой задаче с выбранным доступом ничего не нашлось. Уточните запрос или измените доступность.';
+    : 'По этой задаче с выбранным доступом ничего не нашлось. Уточните запрос или измените доступность.');
   $('#simple-live-results').hidden = !meaningful && activeWorkspace !== 'steps';
   if (!meaningful) {
     $('#simple-results').replaceChildren();
@@ -154,7 +159,11 @@ function renderSimpleResults() {
     (activeWorkspace === 'steps' ? '' : ' · Найдено: ' + rows.length);
   $('#simple-empty').hidden = rows.length > 0;
   $('#simple-results').innerHTML = rows
-    .map(({ tool, matched }) => {
+    .map(({ tool, matched: functions }) => {
+      // When showing slide export, keep its rating, access, link and details together.
+      const slides = plan.tasks.some((task) => task.id === 'slides') &&
+        functions.find((f) => f.category === 'slides');
+      const matched = slides ? [slides] : functions;
       const f = matched[0],
         unknown = matched.some((x) => x.region === 'check'),
         restricted = matched.some(isRestricted),

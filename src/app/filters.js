@@ -12,6 +12,8 @@ function matches(t, f) {
   if (!matchesSubjectScope(f.subjectAliases, plan, t.id, !S.types.size)) return false;
   if (!matchesPresentation(f, plan.presentation)) return false;
   if (plan.tools.size && !plan.tools.has(t.id)) return false;
+  const named = plan.namedFunctions.get(t.id);
+  if (named && !named.has(f)) return false;
   if (!matchesQueryConditions(f, plan.filters)) return false;
   const terms = plan.terms;
   if (!terms.length) return true;

@@ -37,6 +37,11 @@ const toolQueries = D.tools.flatMap((t) =>
   ].map((label) => ({ tool: t, terms: label.split(' ') })),
 );
 const nameWords = new Set(toolQueries.flatMap((x) => x.terms));
+// A named capability belongs to its product, but cannot be replaced by a sibling.
+const capabilityQueries = D.tools.flatMap((tool) => tool.functions.flatMap((capability) =>
+  (capability.searchAliases || []).map((alias) => ({
+    tool, capability, phrase: ' ' + phraseWords(alias) + ' ', terms: searchWords(alias),
+  }))));
 const functionSearchCache = new WeakMap();
 let cachedQuery = null,
   cachedSearchPlan = null;
@@ -48,8 +53,36 @@ const mostSpecific = (candidates) =>
           other.terms.length > c.terms.length && c.terms.every((w) => other.terms.includes(w)),
       ),
   );
-function presentationRequest(query, tasks) {
-  const options = searchOptions.presentation || {}, raw = normalize(query).match(/[\p{L}\p{N}]+/gu) || [],
+// Keep technical terms in the lesson context when they are the subject being taught.
+// Check each occurrence separately: "презентация про HTML в формате HTML".
+function precededBy(markers = [], fillers = []) {
+  const phrases = markers.map((s) => phraseWords(s).split(' '));
+  const skip = new Set(fillers.map(normalize));
+  return (raw, index) => {
+    while (index && skip.has(raw[index - 1])) index--;
+    return phrases.some((terms) =>
+      terms.length <= index && terms.every((term, i) => raw[index - terms.length + i] === term));
+  };
+}
+const inTopic = precededBy(searchOptions.topicMarkers, searchOptions.topicFillers);
+const afterSubject = precededBy(searchOptions.lessonSubjects, searchOptions.topicFillers);
+const sourceOptions = searchOptions.presentation || {};
+const isSource = precededBy(sourceOptions.sourcePrefixes, sourceOptions.sourceFillers);
+function materialCandidates(raw, candidates) {
+  const materials = candidates.filter((c) => sourceOptions.sourceTasks?.includes(c.task.id));
+  if (!materials.length) return [];
+  const words = raw.map((word) => searchWords(word)[0]);
+  const inputs = new Set();
+  for (const [i, word] of words.entries()) {
+    if (!materials.some((c) => c.terms.includes(word))) continue;
+    if (isSource(raw, i) || (inputs.has(i - 2) && sourceOptions.sourceJoiners?.includes(raw[i - 1])))
+      inputs.add(i);
+  }
+  // An explicit second mention outside the source phrase is still a requested task.
+  return materials.filter((c) => words.every((word, i) => !c.terms.includes(word) || inputs.has(i)));
+}
+function presentationRequest(raw, tasks) {
+  const options = searchOptions.presentation || {},
     hasPhrase = (phrase) => {
       const terms = normalize(phrase).match(/[\p{L}\p{N}]+/gu) || [];
       return terms.length && raw.some((_, i) => terms.every((word, j) => raw[i + j] === word));
@@ -59,9 +92,7 @@ function presentationRequest(query, tasks) {
       const terms = normalize(alias).match(/[\p{L}\p{N}]+/gu) || [];
       return raw.some((_, i) => {
         if (!terms.every((word, j) => raw[i + j] === word)) return false;
-        let before = i - 1;
-        while (before >= 0 && (options.sourceFillers || []).includes(raw[before])) before--;
-        return !(options.sourcePrefixes || []).includes(raw[before]);
+        return !isSource(raw, i);
       });
     })),
     active = tasks.some((t) => t.id === 'slides') ||
@@ -131,7 +162,17 @@ function searchPlan() {
   if (cachedQuery === S.q) return cachedSearchPlan;
   const words = [...new Set(searchWords(S.q))],
     contains = (terms) => terms.length && terms.every((w) => words.includes(w));
-  const brands = mostSpecific(toolQueries.filter((x) => contains(x.terms)));
+  const rawPhrase = phraseWords(S.q);
+  const brands = mostSpecific([
+    ...toolQueries.filter((x) => contains(x.terms)),
+    ...capabilityQueries.filter((x) => (' ' + rawPhrase + ' ').includes(x.phrase)),
+  ]);
+  const namedFunctions = new Map();
+  for (const { tool, capability } of brands) {
+    if (!capability) continue;
+    if (!namedFunctions.has(tool.id)) namedFunctions.set(tool.id, new Set());
+    namedFunctions.get(tool.id).add(capability);
+  }
   const filterCandidates = queryFilters
     .flatMap((filter) =>
       filter.aliases.map((alias) => ({ filter, terms: [...new Set(searchWords(alias))] })),
@@ -156,22 +197,33 @@ function searchPlan() {
       if (terms.length && terms.every((w) => taskWords.includes(w)))
         candidates.push({ task, terms });
     }
-  const rawPhrase = phraseWords(S.q);
   const needsGameChoice = gameChoices.length > 0 && rawPhrase === searchOptions.game.word;
   const phrase = ' ' + rawPhrase.split(' ').filter((word) => !gameModifiers.has(word)).join(' ') + ' ';
   const gameMatch = gamePhrases.find((entry) => phrase.includes(entry.phrase));
   const gameChoice = gameMatch?.choice;
   // A school subject can have the same name as a separate creative task.
   const lesson = candidates.some(({ task }) => task.group === 'teaching' || task.id === 'slides');
-  const subjects = new Set(candidates.filter(({ task }) =>
-    lesson && searchOptions.subjectPhrases?.[task.id]?.some((alias) =>
-      (' ' + rawPhrase + ' ').includes(' ' + phraseWords(alias) + ' '))));
-  const contextWords = new Set([...subjects].flatMap((x) => x.terms));
-  const selected = mostSpecific(candidates.filter((x) => !subjects.has(x)));
+  const raw = rawPhrase.split(' ');
+  const contextual = new Set(lesson ? materialCandidates(raw, candidates) : []);
+  if (lesson) {
+    for (const candidate of candidates) {
+      const aliases = searchOptions.subjectPhrases?.[candidate.task.id] || [];
+      if (aliases.some((alias) => (' ' + rawPhrase + ' ').includes(' ' + phraseWords(alias) + ' ')))
+        contextual.add(candidate);
+    }
+  }
+  const contextWords = new Set([...contextual].flatMap((x) => x.terms));
+  const selected = mostSpecific(candidates.filter((x) => !contextual.has(x)));
   let tasks = [...new Map(selected.map((x) => [x.task.id, x.task])).values()];
   if (needsGameChoice) tasks = [];
   if (gameChoice) tasks = [taskMap.get(gameChoice.task)];
-  const presentation = presentationRequest(S.q, tasks);
+  const teachingOnly = tasks.length && tasks.every((t) => t.group === 'teaching');
+  const formatWords = lesson ? raw.map((word, i) => {
+    if (!inTopic(raw, i) && !(teachingOnly && afterSubject(raw, i))) return word;
+    for (const term of searchWords(word)) contextWords.add(term);
+    return '';
+  }) : raw;
+  const presentation = presentationRequest(formatWords, tasks);
   if (presentation.active && !tasks.length && taskMap.has('slides')) tasks.push(taskMap.get('slides'));
   const gameMode = gameChoice?.task === 'vibe-simple'
     ? (gameChoice === generalGame ? 'mixed' : 'chat')
@@ -198,11 +250,22 @@ function searchPlan() {
     gameMode,
     context: remaining.filter((w) => !terms.includes(w)),
     tools: new Set(brands.map((x) => x.tool.id)),
+    namedFunctions,
     filters,
     checks,
     presentation,
   };
   return cachedSearchPlan;
+}
+function namedAccessHint(plan, limitedAccess) {
+  if (plan.tools.size !== 1 || plan.namedFunctions.size !== 1) return '';
+  const [functions] = plan.namedFunctions.values();
+  const [f] = functions;
+  if (functions.size !== 1 || f.mode !== 'paid') return '';
+  if (!matchesQueryConditions(f, plan.filters))
+    return f.name + ' относится к платным возможностям. Уточните условия в тексте поиска.';
+  if (!limitedAccess) return '';
+  return f.name + ' относится к платным возможностям. Выберите «Все» в условиях доступа.';
 }
 function matchesQueryConditions(f, filters) {
   const price = filters.filter((x) => x.group === 'price'),
