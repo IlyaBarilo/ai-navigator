@@ -41,6 +41,7 @@
     "tools/release-version.mjs",
     "tools/verify-delivery.mjs",
     "tools/verify-interface.mjs",
+    "tools/verify-selection.mjs",
     "tools/verify-helper.mjs",
     "tools/verify-guided.mjs",
     "tools/workspace.mjs",

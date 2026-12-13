@@ -161,7 +161,13 @@ function searchPlan() {
   const phrase = ' ' + rawPhrase.split(' ').filter((word) => !gameModifiers.has(word)).join(' ') + ' ';
   const gameMatch = gamePhrases.find((entry) => phrase.includes(entry.phrase));
   const gameChoice = gameMatch?.choice;
-  const selected = mostSpecific(candidates);
+  // A school subject can have the same name as a separate creative task.
+  const lesson = candidates.some(({ task }) => task.group === 'teaching' || task.id === 'slides');
+  const subjects = new Set(candidates.filter(({ task }) =>
+    lesson && searchOptions.subjectPhrases?.[task.id]?.some((alias) =>
+      (' ' + rawPhrase + ' ').includes(' ' + phraseWords(alias) + ' '))));
+  const contextWords = new Set([...subjects].flatMap((x) => x.terms));
+  const selected = mostSpecific(candidates.filter((x) => !subjects.has(x)));
   let tasks = [...new Map(selected.map((x) => [x.task.id, x.task])).values()];
   if (needsGameChoice) tasks = [];
   if (gameChoice) tasks = [taskMap.get(gameChoice.task)];
@@ -177,8 +183,8 @@ function searchPlan() {
   const terms = tasks.length
     ? remaining.filter(
         (w) =>
-          technicalTerms.has(w) ||
-          (w.length >= 3 && [...nameWords].some((name) => name.startsWith(w))),
+          !contextWords.has(w) && (technicalTerms.has(w) ||
+          (w.length >= 3 && [...nameWords].some((name) => name.startsWith(w)))),
       )
     : remaining;
   cachedQuery = S.q;
